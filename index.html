@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>초등학생 의견 글쓰기 도우미</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 폰트: 귀여운 느낌을 위해 Inter 대신 Nanum Pen Script 같은 폰트를 쓰고 싶지만, 호환성을 위해 기본 폰트와 Tailwind 설정만 사용합니다. */
+        body { 
+            font-family: "Inter", sans-serif;
+            background-color: #fff7ed; /* Light Orange/Peach for soft theme */
+        }
+        /* 공통 문서 편집기 스타일 */
+        .document-editor {
+            min-height: 200px;
+            padding: 20px;
+            border: 2px solid #fbcfe8; /* Light pink border */
+            border-radius: 12px; /* Increased rounding */
+            background-color: #ffffff;
+            box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.1);
+            line-height: 1.6;
+            font-size: 1rem;
+            outline: none;
+            overflow-y: auto; 
+            transition: border-color 0.2s;
+        }
+        /* 3/4학년용 에디터는 전체 영역을 차지해야 하므로 별도로 flex-grow 적용 */
+        #document-editor-34.document-editor {
+            flex-grow: 1;
+        }
+        
+        /* 포커스 시 테두리 색상 변경 */
+        .document-editor:focus-within {
+             border-color: #f472b6; /* Pink-400 */
+        }
+        /* placeholder (contenteditable div에만 적용) */
+        [contenteditable=true]:empty:before {
+            content: attr(placeholder);
+            color: #f9a8d4; /* Soft pink placeholder */
+            pointer-events: none;
+        }
+
+        /* 5/6학년 버전 섹션 제목 스타일 (파스텔 톤으로 변경) */
+        .section-header {
+            background-color: #fce7f3; /* Light Pink for cute theme */
+            padding: 10px 16px;
+            border-radius: 10px 10px 0 0; 
+            font-weight: 700;
+            color: #9d174d; /* Darker Pink/Maroon for contrast */
+            border-bottom: 2px solid #fbcfe8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="app-container" class="bg-white shadow-2xl rounded-3xl w-full max-w-3xl overflow-hidden flex flex-col h-[90vh]">
+        
+        <header class="p-5 bg-purple-400 text-white rounded-t-3xl shadow-xl flex justify-between items-center">
+            <h1 class="text-2xl font-bold">의견 제시하는 글쓰기 도우미</h1>
+            <div class="flex space-x-2">
+                <!-- 처음으로 버튼 -->
+                <button id="go-to-start-button" class="bg-red-300 hover:bg-red-400 text-gray-800 px-4 py-2 rounded-xl text-sm font-semibold transition duration-150 shadow-md hidden">
+                    처음으로
+                </button>
+                <!-- 주장 쓰기 버튼 -->
+                <button id="rewrite-button" class="bg-yellow-300 hover:bg-yellow-400 text-gray-800 px-4 py-2 rounded-xl text-sm font-semibold transition duration-150 shadow-md hidden">
+                    주장 쓰기
+                </button>
+                <!-- 다시 쓰기 버튼 (문장 단위 되돌리기) -->
+                <button id="go-back-button" class="bg-white text-purple-600 hover:bg-purple-100 px-4 py-2 rounded-xl text-sm font-semibold transition duration-150 shadow-md hidden">
+                    다시 쓰기
+                </button>
+            </div>
+        </header>
+
+        <!-- Step 0: 학년 선택 화면 (초급/중급으로 변경) -->
+        <div id="grade-selection" class="flex flex-col items-center justify-center p-8 flex-grow">
+            <h2 class="text-3xl font-extrabold mb-10 text-gray-700">글쓰기 방식을 선택해 주세요.</h2>
+            <div class="flex space-x-8">
+                <!-- 초급 버튼: 설명 문구 삭제 -->
+                <button id="grade-34-button" class="w-52 h-44 bg-yellow-300 hover:bg-yellow-400 text-gray-800 font-bold py-5 px-4 rounded-3xl transition duration-300 shadow-xl text-2xl text-center flex flex-col items-center justify-center transform hover:scale-105">
+                    초급
+                    <p class="text-sm font-medium mt-2">(3~4학년 추천)</p>
+                </button>
+                <!-- 중급 버튼: 설명 문구 삭제 -->
+                <button id="grade-56-button" class="w-52 h-44 bg-teal-300 hover:bg-teal-400 text-gray-800 font-bold py-5 px-4 rounded-3xl transition duration-300 shadow-xl text-2xl text-center flex flex-col items-center justify-center transform hover:scale-105">
+                    중급
+                    <p class="text-sm font-medium mt-2">(5~6학년 추천)</p>
+                </button>
+            </div>
+        </div>
+
+        <!-- Step 1-A: 주제 입력 화면 (공통) -->
+        <div id="topic-setup" class="flex flex-col items-center justify-center p-8 flex-grow hidden">
+            <div class="w-full max-w-sm">
+                <!-- 학년 선택으로 돌아가기 버튼 디자인 변경 -->
+                <button id="back-to-grade-button" class="w-full bg-indigo-300 hover:bg-indigo-400 text-white font-bold py-3 rounded-xl transition duration-300 shadow-md mb-6 flex items-center justify-center">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    수준 선택으로 돌아가기
+                </button>
+
+                <label for="topic-input" class="block text-xl font-semibold mb-3 text-gray-700">1. 오늘 쓸 글의 주제와 주장을 입력하세요.</label>
+                <input type="text" id="topic-input" placeholder="예: 학교 숙제는 적어야 한다, 스마트폰은 꼭 필요하다" class="w-full p-4 border-2 border-pink-300 rounded-xl focus:border-pink-500 focus:ring-2 focus:ring-pink-500 transition duration-150 text-base shadow-inner" maxlength="100">
+                <!-- 주제 미입력 시 표시될 에러 메시지 -->
+                <p id="topic-error" class="text-red-500 text-sm mt-2 hidden">주제를 입력해주세요.</p>
+                <!-- 글쓰기 시작 버튼 디자인 변경 -->
+                <button id="start-button" class="mt-6 w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 rounded-xl transition duration-300 shadow-lg transform hover:scale-[1.02]">
+                    글쓰기 시작하기
+                </button>
+            </div>
+        </div>
+
+        <!-- Step 2: 글쓰기 및 공동 작업 화면 (공통 UI, 내부 콘텐츠는 학년별로 표시) -->
+        <div id="writing-interface" class="relative flex-col flex-grow p-5 space-y-4 hidden">
+            
+            <div class="flex justify-between items-center pb-2 border-b border-gray-200">
+                <span class="text-sm text-gray-700">주제: <span id="current-topic-display" class="font-bold text-pink-600"></span></span>
+                
+                <div class="flex items-center space-x-3">
+                    <!-- AI 도움 잔여 횟수 표시 -->
+                    <span id="ai-count-display" class="text-xs font-semibold text-gray-600 bg-gray-100 px-3 py-1 rounded-full hidden">
+                        AI 도움 잔여 횟수: <span id="remaining-count"></span>
+                    </span>
+
+                    <!-- AI에게 묻기 (힌트) 버튼 -->
+                    <button id="hint-button" class="bg-indigo-300 hover:bg-indigo-400 text-white font-bold px-4 py-2 rounded-xl transition duration-300 shadow-md flex items-center text-sm disabled:opacity-50">
+                        <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9.247a8.5 8.5 0 0110.879-2.31l-3.2 3.2m-10 1.25l3.2 3.2a8.5 8.5 0 0110.88-2.31M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        AI에게 묻기
+                    </button>
+                    
+                    <!-- AI가 쓰기 버튼 (횟수 제한 적용) -->
+                    <button id="help-button" class="bg-lime-500 hover:bg-lime-600 text-gray-800 font-bold px-4 py-2 rounded-xl transition duration-300 shadow-md flex items-center text-sm disabled:opacity-50 transform hover:scale-[1.02]" disabled>
+                        <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                        AI가 쓰기
+                    </button>
+                </div>
+            </div>
+
+            <!-- 문서 제목 표시 영역 -->
+            <div class="text-center">
+                <h2 id="document-title-display" class="text-2xl font-extrabold text-gray-900 pb-3"></h2>
+            </div>
+            
+            <!-- SCROLLABLE EDITOR AREA START: 이 컨테이너가 5/6학년 전체 글쓰기 영역의 스크롤을 담당합니다. -->
+            <div id="editor-scroll-container" class="flex-grow overflow-y-auto space-y-4"> 
+
+                <!-- 3/4학년 글쓰기 영역 (초급) -->
+                <div id="writing-interface-34" class="h-full flex flex-col">
+                    <div id="document-editor-34" contenteditable="true" class="document-editor" placeholder="AI가 문제 상황을 설명하는 첫 문장을 작성한 후, 학생이 주장을 이어서 쓸 수 있어요.">
+                        <!-- AI가 작성한 첫 문장이 여기에 삽입됩니다 -->
+                    </div>
+                </div>
+
+                <!-- 5/6학년 글쓰기 영역 (중급) -->
+                <div id="writing-interface-56" class="flex-col space-y-4 hidden"> <!-- h-full 제거 -->
+                    
+                    <!-- 서론 -->
+                    <div class="border-2 border-pink-200 rounded-xl shadow-sm">
+                        <div class="section-header">서론 (문제 제기 및 주장)</div>
+                        <!-- max-h-64 제거: 전체 글쓰기 영역 스크롤을 위해 높이 제한을 없압습니다. -->
+                        <div id="intro-editor" contenteditable="true" class="document-editor min-h-[100px]" placeholder="글을 쓰게 된 문제 상황과 자신의 주장을 적어주세요."></div>
+                    </div>
+
+                    <!-- 본론 -->
+                    <div class="border-2 border-pink-200 rounded-xl shadow-sm">
+                        <div class="section-header">본론 (주장에 대한 근거)</div>
+                        <!-- max-h-64 제거: 전체 글쓰기 영역 스크롤을 위해 높이 제한을 없압습니다. -->
+                        <div id="body-editor" contenteditable="true" class="document-editor min-h-[200px]" placeholder="주장을 뒷받침하는 근거를 여러 문장으로 나누어 자세히 설명해 주세요."></div>
+                    </div>
+
+                    <!-- 결론 -->
+                    <div class="border-2 border-pink-200 rounded-xl shadow-sm">
+                        <div class="section-header">결론 (요약 및 마무리)</div>
+                        <!-- max-h-64 제거: 전체 글쓰기 영역 스크롤을 위해 높이 제한을 없압습니다. -->
+                        <div id="conclusion-editor" contenteditable="true" class="document-editor min-h-[100px]" placeholder="글의 내용을 다시 한번 요약하고 마지막 당부의 말을 적어주세요."></div>
+                    </div>
+                </div>
+
+            </div>
+            <!-- SCROLLABLE EDITOR AREA END -->
+            
+        </div>
+    </div>
+    
+    <script>
+        // API 키는 이 변수에 설정됩니다. Canvas 환경에서 자동으로 제공됩니다.
+        const apiKey = "AIzaSyBZkmIn3BPDqBpy0Wt702kJFJJtKUhi4PE";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+        // UI 요소 참조
+        const gradeSelectionDiv = document.getElementById('grade-selection');
+        const topicSetupDiv = document.getElementById('topic-setup');
+        const writingInterfaceDiv = document.getElementById('writing-interface');
+
+        const grade34Button = document.getElementById('grade-34-button');
+        const grade56Button = document.getElementById('grade-56-button');
+        const backToGradeButton = document.getElementById('back-to-grade-button'); 
+
+        const topicInput = document.getElementById('topic-input');
+        const topicErrorDisplay = document.getElementById('topic-error'); 
+        const startButton = document.getElementById('start-button');
+        const goBackButton = document.getElementById('go-back-button'); 
+        const goToStartButton = document.getElementById('go-to-start-button');
+        const rewriteButton = document.getElementById('rewrite-button'); 
+        
+        const aiCountDisplayDiv = document.getElementById('ai-count-display'); 
+        const remainingCountSpan = document.getElementById('remaining-count'); 
+        
+        const currentTopicDisplay = document.getElementById('current-topic-display');
+        const documentTitleDisplay = document.getElementById('document-title-display');
+        const helpButton = document.getElementById('help-button');
+        
+        // 힌트 UI 요소 (제거되었지만 참조 유지)
+        const hintButton = document.getElementById('hint-button');
+
+        // 학년별 편집기 참조
+        const writingInterface34 = document.getElementById('writing-interface-34');
+        const documentEditor34 = document.getElementById('document-editor-34');
+        const writingInterface56 = document.getElementById('writing-interface-56');
+        const introEditor = document.getElementById('intro-editor');
+        const bodyEditor = document.getElementById('body-editor');
+        const conclusionEditor = document.getElementById('conclusion-editor');
+        
+        // 상태 관리
+        let storyTopic = '';
+        let isWaitingForAI = false;
+        let currentGradeLevel = ''; 
+        let lastActiveEditor = null; 
+        let activeHintElement = null; // 현재 표시된 힌트 요소를 추적
+
+        // AI 횟수 제한 관련 상태 추가
+        let aiHelpLimit = 0; // 최대 허용 AI 호출 횟수
+        let aiHelpCount = 0; // 남은 AI 호출 횟수
+        
+        // 시스템 명령어 정의
+        const SYSTEM_INSTRUCTION_34 = "당신은 초등학교 3학년 학생의 의견 글쓰기를 돕는 공동 작가입니다. 현재까지 작성된 글과 주제를 분석하여, 글의 논리적인 흐름을 이어갈 **다음 문장 하나만**을 작성하세요. 마지막 문장의 성격을 파악하여 다음 순서에 맞는 문장(주장 또는 근거)을 짧고 쉬운 단어로 써주세요. 절대로 두 문장 이상 쓰지 마세요. 문장 끝에는 마침표(.)를 사용합니다. 글을 시작할 때는 **주제와 관련된 문제 상황이나 이유**를 설명하는 문장을 작성하고, 그 다음 문장부터는 주장과 근거를 교차하며 작성해야 합니다.";
+
+        const SYSTEM_INSTRUCTION_56 = "당신은 초등학교 5~6학년 학생의 논설문 쓰기를 돕는 공동 작가입니다. 현재 서론, 본론, 결론 중 작성 중인 부분의 내용을 분석하여, 그 부분의 논리적인 구조(서론: 문제 제기 및 주장 제시, 본론: 주장에 대한 근거 제시, 본론: 주장에 대한 근거 제시, 결론: 요약 및 마무리)에 맞는 **다음 문장 하나만**을 작성하세요. 반드시 해당 섹션의 글쓰기 목적에 부합하는 문장을 작성해야 합니다. 절대로 두 문장 이상 쓰지 마세요. 문장 끝에는 마침표(.)를 사용합니다.";
+
+        // 힌트 시스템 명령어를 간결하고 짧게 수정
+        const SYSTEM_INSTRUCTION_HINT = "당신은 초등학생에게 글쓰기 구조와 논리적인 흐름을 지도하는 친절하고 귀여운 튜터입니다. 현재 글의 흐름을 분석하여, 학생이 **다음 문장을 어떤 방식으로 작성해야 할지**에 대한 짧고 구체적인 **조언 하나(한 문장)**만 제공하세요. 예시 문장이나 직접적인 글쓰기 대신, '이제 주장을 뒷받침할 이유를 하나 더 써볼까요?' 와 같이 방향을 제시하세요. 조언은 25자 이내로 간결하고, 학생을 격려하는 귀여운 말투로 작성해야 합니다.";
+
+        // --- Hint Clearing Function ---
+        /**
+         * 현재 에디터에 표시된 빨간색 힌트 요소를 제거합니다.
+         */
+        function clearHint() {
+            if (activeHintElement && activeHintElement.parentNode) {
+                activeHintElement.parentNode.removeChild(activeHintElement);
+                activeHintElement = null;
+            }
+        }
+
+
+        // --- UI Helper Functions ---
+        
+        function updateAiCountDisplay() {
+            remainingCountSpan.textContent = `${aiHelpCount} / ${aiHelpLimit}`;
+            aiCountDisplayDiv.classList.remove('hidden');
+            
+            if (aiHelpCount <= 0) {
+                helpButton.disabled = true;
+                // 버튼 텍스트 수정 반영
+                helpButton.innerHTML = `<svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg> AI 도움 횟수 소진`;
+                helpButton.classList.remove('bg-lime-500', 'hover:bg-lime-600', 'text-gray-800');
+                helpButton.classList.add('bg-gray-400', 'text-gray-600');
+            } else {
+                updateHelpButtonState(); 
+            }
+        }
+
+        function updateHelpButtonState() {
+            // AI 문장 쓰기 버튼 상태 업데이트 (AI가 쓰기)
+            if (aiHelpCount > 0 && !isWaitingForAI) {
+                helpButton.disabled = false;
+                helpButton.classList.remove('bg-gray-400', 'bg-red-500', 'text-gray-600', 'text-white'); 
+                helpButton.classList.add('bg-lime-500', 'hover:bg-lime-600', 'text-gray-800');
+                // 버튼 텍스트 수정 반영
+                helpButton.innerHTML = `<svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg> AI가 쓰기`;
+            } else if (aiHelpCount <= 0) {
+                 updateAiCountDisplay();
+            }
+            
+            // 힌트 버튼 (AI에게 묻기)는 항상 활성화 (AI가 생각 중일 때만 비활성화)
+            if (!isWaitingForAI && storyTopic) {
+                hintButton.disabled = false;
+            } else {
+                 hintButton.disabled = true;
+            }
+        }
+        
+        function hideAllInterfaces() {
+            gradeSelectionDiv.classList.add('hidden');
+            topicSetupDiv.classList.add('hidden');
+            writingInterfaceDiv.classList.add('hidden');
+            writingInterface34.classList.add('hidden');
+            writingInterface56.classList.add('hidden');
+            goBackButton.classList.add('hidden');
+            goToStartButton.classList.add('hidden');
+            rewriteButton.classList.add('hidden');
+            aiCountDisplayDiv.classList.add('hidden');
+            
+            clearHint(); // UI 전환 시 힌트 제거
+        }
+
+        /**
+         * 초기 설정 화면으로 돌아가 앱 상태를 재설정합니다.
+         * @param {boolean} clearTopic - 주제 입력 필드와 상태를 완전히 지울지 여부 (true: '처음으로'/'학년 선택', false: '주장 쓰기')
+         */
+        function goToTopicSetup(clearTopic = true) {
+            clearHint(); // 버튼 클릭 시 힌트 제거
+            hideAllInterfaces();
+            topicErrorDisplay.classList.add('hidden'); // 에러 메시지 숨기기
+            
+            aiHelpLimit = 0; // AI 횟수 초기화
+            aiHelpCount = 0;
+
+            if (clearTopic) {
+                // '처음으로' (Go To Start): 학년 선택 화면으로 돌아감
+                currentGradeLevel = '';
+                storyTopic = ''; 
+                topicInput.value = '';
+                gradeSelectionDiv.classList.remove('hidden'); // 학년 선택 화면 표시
+                lastActiveEditor = null; // lastActiveEditor 초기화
+            } else {
+                // '주장 쓰기' (Rewrite): 주제 입력 화면으로 돌아감
+                topicInput.value = storyTopic; 
+                storyTopic = ''; // active topic state는 지워야 새로 시작할 때 다시 설정됨
+                topicSetupDiv.classList.remove('hidden');
+            }
+
+            // 모든 편집기 초기화
+            documentEditor34.innerHTML = '';
+            introEditor.innerHTML = '';
+            bodyEditor.innerHTML = '';
+            conclusionEditor.innerHTML = '';
+            documentTitleDisplay.textContent = ''; 
+
+            updateHelpButtonState(); 
+            topicInput.focus();
+        }
+
+        function goToTopicInput(grade) {
+            hideAllInterfaces();
+            currentGradeLevel = grade;
+            topicSetupDiv.classList.remove('hidden');
+            topicErrorDisplay.classList.add('hidden'); // 화면 이동 시 에러 메시지 숨기기
+            
+            // AI 횟수 제한 설정 (추가)
+            if (grade === '34') {
+                aiHelpLimit = 3;
+            } else if (grade === '56') {
+                aiHelpLimit = 5;
+            }
+            aiHelpCount = aiHelpLimit; // 잔여 횟수 초기화
+            
+            // 5/6학년 선택 후 주제 입력 화면으로 이동할 때, lastActiveEditor를 기본값으로 설정
+            if (grade === '56') {
+                lastActiveEditor = introEditor;
+            } else {
+                lastActiveEditor = null;
+            }
+            topicInput.focus();
+        }
+
+        function setTopic(topic) {
+            storyTopic = topic;
+            currentTopicDisplay.textContent = topic;
+            documentTitleDisplay.textContent = `${topic} (${currentGradeLevel === '34' ? '초급' : '중급'} 버전)`;
+            
+            updateAiCountDisplay(); // AI 횟수 표시
+            
+            // UI 전환
+            hideAllInterfaces();
+            writingInterfaceDiv.classList.remove('hidden');
+            
+            // 학년별 인터페이스 표시 및 초기 포커스 설정
+            if (currentGradeLevel === '34') {
+                writingInterface34.classList.remove('hidden');
+                documentEditor34.focus();
+            } else if (currentGradeLevel === '56') {
+                writingInterface56.classList.remove('hidden');
+                lastActiveEditor = introEditor; // 5/6학년 시작 시 서론을 기본 활성 편집기로 설정
+                introEditor.focus();
+            }
+            
+            // 공통 버튼 표시
+            goBackButton.classList.remove('hidden');
+            goToStartButton.classList.remove('hidden');
+            rewriteButton.classList.remove('hidden');
+            
+            // AI가 바로 첫 문장 작성 시작 (AI 횟수 차감은 generateNextSentence 내부에서 처리)
+            generateNextSentence(true);
+        }
+        
+        function undoLastSentence() {
+            clearHint(); // 버튼 클릭 시 힌트 제거
+            if (currentGradeLevel === '34') {
+                // 3/4학년: documentEditor34의 마지막 <p> 제거
+                const children = documentEditor34.querySelectorAll('p');
+                if (children.length > 0) {
+                    documentEditor34.removeChild(children[children.length - 1]);
+                    documentEditor34.focus();
+                }
+            } else if (currentGradeLevel === '56') {
+                // 5/6학년: 현재 포커스된 편집기 또는 마지막으로 내용이 변경된 편집기의 마지막 문장 제거 
+                const editors = [introEditor, bodyEditor, conclusionEditor];
+                let targetEditor = null;
+                
+                // 현재 포커스된 에디터를 찾거나, 내용이 있는 마지막 에디터를 찾음
+                // undo 버튼을 누르면 포커스를 잃으므로, lastActiveEditor를 먼저 확인
+                targetEditor = lastActiveEditor;
+
+                if (!targetEditor) {
+                    // lastActiveEditor가 없으면, 내용이 있는 마지막 에디터를 찾음
+                    targetEditor = editors.find(e => e.textContent.trim().length > 0) || null;
+                }
+
+                if (targetEditor) {
+                    const content = targetEditor.textContent.trim();
+                    const lastDotIndex = content.lastIndexOf('.');
+                    if (lastDotIndex > 0) {
+                        // 마지막 문장 이전까지의 텍스트로 대체
+                        targetEditor.textContent = content.substring(0, lastDotIndex + 1);
+                    } else {
+                        // 문장이 하나이거나 마침표가 없으면 전체 텍스트 지움
+                         targetEditor.textContent = '';
+                    }
+
+                    // 포커스 재설정
+                    targetEditor.focus();
+                    lastActiveEditor = targetEditor; // 되돌리기 후에도 포커스를 유지
+                }
+            }
+        }
+
+        // --- API & Logic ---
+
+        // 지수 백오프를 이용한 fetch 헬퍼 함수
+        async function fetchWithRetry(url, options, maxRetries = 5) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        const errorBody = await response.text();
+                        console.error(`API Error (${response.status}):`, errorBody);
+                        throw new Error(`API returned status ${response.status}`);
+                    }
+                    return response;
+                } catch (error) {
+                    console.warn(`Fetch attempt ${i + 1} failed. Retrying in ${Math.pow(2, i)} seconds...`, error);
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+                }
+            }
+        }
+        
+        async function generateHint() {
+            if (isWaitingForAI || !storyTopic) {
+                // 힌트가 필요하지만 주제가 없을 때
+                if (!storyTopic) console.error('글쓰기를 시작하려면 먼저 주제를 입력해야 해요!');
+                return;
+            }
+
+            // AI가 생각 중일 때 다른 버튼 비활성화
+            isWaitingForAI = true;
+            hintButton.disabled = true;
+            hintButton.textContent = 'AI가 생각 중...';
+
+            let currentEditor;
+            let currentDocumentText;
+            let editorContext = ''; 
+            let fullContext = ''; 
+
+            if (currentGradeLevel === '34') {
+                currentEditor = documentEditor34;
+                currentDocumentText = currentEditor.textContent.trim();
+                editorContext = '전체 글';
+            } else if (currentGradeLevel === '56') {
+                const editors = [
+                    { name: '서론', editor: introEditor, placeholder: '서론을 작성해 주세요.' },
+                    { name: '본론', editor: bodyEditor, placeholder: '본론을 작성해 주세요.' },
+                    { name: '결론', editor: conclusionEditor, placeholder: '결론을 작성해 주세요.' }
+                ];
+                
+                // 5/6학년에서는 마지막 활성 편집기를 사용 (AI가 쓰기)
+                currentEditor = lastActiveEditor || introEditor;
+                const targetInfo = editors.find(e => e.editor === currentEditor);
+                editorContext = targetInfo ? targetInfo.name : '서론';
+                currentDocumentText = currentEditor.textContent.trim();
+
+                fullContext = 
+                    `[서론]: ${introEditor.textContent.trim()}\n` +
+                    `[본론]: ${bodyEditor.textContent.trim()}\n` +
+                    `[결론]: ${conclusionEditor.textContent.trim()}`;
+            }
+
+            let userPrompt;
+            userPrompt = `주제: "${storyTopic}"\n`;
+            if (currentGradeLevel === '56') {
+                 userPrompt += `전체 글의 현재 상태:\n"""\n${fullContext}\n"""\n`;
+                 userPrompt += `현재 작성 중인 ${editorContext} 부분의 내용:\n"""\n${currentDocumentText}\n"""\n`;
+            } else {
+                 userPrompt += `현재까지 작성된 글:\n"""\n${currentDocumentText}\n"""\n`;
+            }
+            userPrompt += `\n위 내용을 분석하여, 학생이 지금 어떤 종류의 문장을 작성해야 하는지 (예: 주장을 뒷받침하는 근거, 결론, 문제 상황 등)에 대한 힌트를 25자 이내의 귀여운 말풍선 메시지로 제공해 주세요.`;
+
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+                systemInstruction: {
+                    parts: [{ text: SYSTEM_INSTRUCTION_HINT }]
+                },
+            };
+            
+            try {
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+                const hintMessage = result.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "다음 근거를 생각해 보세요! 🤔";
+                
+                // 1. 이전에 표시된 힌트 제거
+                clearHint(); 
+
+                // 2. 힌트 텍스트를 현재 에디터에 빨간색으로 삽입
+                const hintSpan = document.createElement('span');
+                hintSpan.style.color = '#ef4444'; // Tailwind red-500
+                hintSpan.style.fontWeight = 'bold';
+                hintSpan.style.fontStyle = 'italic';
+                hintSpan.style.display = 'block'; // 힌트를 다음 줄에 표시
+                hintSpan.textContent = `[💡 조언: ${hintMessage}]`; 
+                
+                // 3. 에디터의 마지막에 추가
+                currentEditor.appendChild(hintSpan);
+                activeHintElement = hintSpan;
+                
+                currentEditor.focus();
+                currentEditor.scrollTop = currentEditor.scrollHeight; 
+
+            } catch (error) {
+                console.error("Hint API 호출 중 오류 발생:", error);
+                // 오류 메시지를 힌트 위치에 빨간색으로 표시
+                clearHint();
+                const errorSpan = document.createElement('span');
+                errorSpan.style.color = '#ef4444';
+                errorSpan.style.fontWeight = 'bold';
+                errorSpan.style.display = 'block';
+                errorSpan.textContent = `[⚠️ 오류: 힌트를 불러오지 못했어요. 다시 시도해 주세요.]`;
+                currentEditor.appendChild(errorSpan);
+                activeHintElement = errorSpan;
+            } finally {
+                isWaitingForAI = false;
+                updateHelpButtonState(); // 버튼 상태 복구
+                hintButton.textContent = 'AI에게 묻기';
+            }
+        }
+
+        async function generateNextSentence(isInitialStart = false) {
+            // 힌트 제거
+            clearHint();
+            
+            // AI 횟수 체크
+            if (isWaitingForAI || (aiHelpCount <= 0 && !isInitialStart)) { // isInitialStart일 때는 횟수 차감 전이므로 통과
+                 if (aiHelpCount <= 0) {
+                    updateAiCountDisplay(); 
+                 }
+                return;
+            }
+            
+            // 초기 시작이 아니면 횟수를 차감
+            if (!isInitialStart) {
+                aiHelpCount--;
+            }
+            updateAiCountDisplay(); // 횟수 표시 업데이트
+
+            isWaitingForAI = true;
+            helpButton.disabled = true;
+            helpButton.classList.remove('bg-lime-500', 'hover:bg-lime-600', 'text-gray-800');
+            helpButton.classList.add('bg-red-500', 'text-white'); // 로딩 중 빨간색으로 변경
+            // 버튼 텍스트 수정 반영
+            helpButton.innerHTML = `<svg class="animate-spin h-5 w-5 text-white mr-1" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> AI가 쓰는 중...`;
+            
+            let currentEditor;
+            let currentDocumentText;
+            let systemInstruction;
+            let editorContext = ''; 
+            let fullContext = ''; 
+
+            if (currentGradeLevel === '34') {
+                currentEditor = documentEditor34;
+                currentDocumentText = currentEditor.textContent.trim();
+                systemInstruction = SYSTEM_INSTRUCTION_34;
+            } else if (currentGradeLevel === '56') {
+                
+                const editors = [
+                    { name: '서론', editor: introEditor, placeholder: '서론을 작성해 주세요.' },
+                    { name: '본론', editor: bodyEditor, placeholder: '본론을 작성해 주세요.' },
+                    { name: '결론', editor: conclusionEditor, placeholder: '결론을 작성해 주세요.' }
+                ];
+                
+                // AI 버튼 클릭 시 포커스를 잃으므로 lastActiveEditor를 우선 사용 (사용자 요청 반영)
+                currentEditor = lastActiveEditor;
+                
+                // 안전 장치: lastActiveEditor가 null이면 서론을 기본값으로 사용
+                if (!currentEditor) {
+                    currentEditor = introEditor;
+                    lastActiveEditor = introEditor; // 기본값 설정
+                }
+                
+                // AI 프롬프트 생성을 위한 컨텍스트 추출
+                const targetInfo = editors.find(e => e.editor === currentEditor);
+                editorContext = targetInfo ? targetInfo.name : '서론';
+                currentDocumentText = currentEditor.textContent.trim();
+                systemInstruction = SYSTEM_INSTRUCTION_56;
+
+                // 5/6학년용 문서 컨텍스트 (AI에게 전체 흐름을 알려주기 위함)
+                fullContext = 
+                    `[서론]: ${introEditor.textContent.trim()}\n` +
+                    `[본론]: ${bodyEditor.textContent.trim()}\n` +
+                    `[결론]: ${conclusionEditor.textContent.trim()}`;
+                
+                console.log(`AI 요청 섹션: ${editorContext}`);
+            }
+
+            let userPrompt;
+            if (isInitialStart || currentDocumentText.length < 5) {
+                if (currentGradeLevel === '34') {
+                    // 3/4학년 첫 문장: 문제 상황/이유
+                    userPrompt = `주제: "${storyTopic}". 이제 글을 시작하는 문장으로, 이 의견을 제시하게 된 '문제 상황'이나 '이유'를 설명하는 문장 하나를 매우 짧고 쉽게 써주세요.`;
+                } else {
+                    // 5/6학년 첫 문장 (서론/선택된 칸): 문제 상황/이유
+                    userPrompt = `주제: "${storyTopic}". ${editorContext} 부분을 시작하는 문장으로, 이 의견을 제시하게 된 '문제 상황'이나 '도입부' 문장 하나를 매우 짧고 쉽게 써주세요.`;
+                }
+            } else {
+                // 다음 문장 요청 (주장/근거 교차는 SYSTEM_INSTRUCTION이 처리)
+                userPrompt = `주제: "${storyTopic}"\n\n${currentGradeLevel === '56' ? `전체 글의 현재 상태:\n"""\n${fullContext}\n"""\n\n현재 작성 중인 ${editorContext} 부분의 내용:\n` : '현재까지 작성된 글:\n'}"""\n${currentDocumentText}\n"""\n\n위 글에 이어서 논리적인 흐름에 맞는 다음 문장 하나를 작성해주세요. 학생이 마지막으로 쓴 문장의 의미를 잘 파악하고 이어서 작성해야 합니다.`;
+            }
+
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+                systemInstruction: {
+                    parts: [{ text: systemInstruction }]
+                },
+            };
+            
+            try {
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+                const aiText = result.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+                
+                currentEditor.focus();
+
+                if (aiText) {
+                    // P 태그로 감싸서 추가/이어쓰기
+                    if (currentEditor.children.length === 0) {
+                        // Case 1: Editor is empty (Initial start or new section)
+                        currentEditor.innerHTML = `<p>${aiText}</p>`;
+                    } else {
+                        // Case 2: Append to the last paragraph
+                        const lastBlock = currentEditor.lastElementChild;
+                        if (lastBlock && lastBlock.tagName === 'P') {
+                            const lastBlockContent = lastBlock.textContent.trim();
+                            
+                            if (lastBlockContent === '') {
+                                // Last block is empty P (student hit Enter) -> Fill the empty P
+                                lastBlock.textContent = aiText;
+                            } else {
+                                // Last block has content -> Append the new sentence
+                                lastBlock.innerHTML += ' ' + aiText;
+                            }
+                        } else {
+                            // Fallback: append as new paragraph
+                            currentEditor.innerHTML += `<p>${aiText}</p>`;
+                        }
+                    }
+                    
+                    // 스크롤을 맨 아래로 이동
+                    currentEditor.scrollTop = currentEditor.scrollHeight;
+                    
+                } else {
+                    console.error("AI 텍스트 생성 실패: 응답 내용 없음.");
+                    currentEditor.innerHTML += `<p style="color: red;">[AI 작성 실패: 다시 시도해 주세요.]</p>`;
+                }
+
+            } catch (error) {
+                console.error("Gemini API 호출 중 오류 발생:", error);
+                currentEditor.innerHTML += `<p style="color: red;">[AI 작성 실패: 통신 오류 발생.]</p>`;
+            } finally {
+                isWaitingForAI = false;
+                updateAiCountDisplay(); // AI 횟수 및 버튼 상태 업데이트
+                // 모든 에디터를 다시 편집 가능하게
+                documentEditor34.setAttribute('contenteditable', 'true');
+                introEditor.setAttribute('contenteditable', 'true');
+                bodyEditor.setAttribute('contenteditable', 'true');
+                conclusionEditor.setAttribute('contenteditable', 'true');
+            }
+        }
+
+        // 5/6학년 편집기 포커스 추적 (AI 버튼 클릭 시 포커스 손실 방지)
+        function trackActiveEditor(event) {
+            lastActiveEditor = event.target;
+        }
+
+        // --- Event Handlers ---
+        
+        // 힌트 제거 로직: 사용자가 편집기에 입력하면 힌트 제거
+        documentEditor34.addEventListener('keydown', clearHint);
+        introEditor.addEventListener('keydown', clearHint);
+        bodyEditor.addEventListener('keydown', clearHint);
+        conclusionEditor.addEventListener('keydown', clearHint);
+        
+        // 포커스 트래킹
+        introEditor.addEventListener('focus', trackActiveEditor);
+        bodyEditor.addEventListener('focus', trackActiveEditor);
+        conclusionEditor.addEventListener('focus', trackActiveEditor);
+        
+        // Step 0: 학년 선택
+        grade34Button.addEventListener('click', () => goToTopicInput('34'));
+        grade56Button.addEventListener('click', () => goToTopicInput('56'));
+        
+        // 학년 선택으로 돌아가기 버튼 핸들러 (topic-setup 화면에서)
+        backToGradeButton.addEventListener('click', () => goToTopicSetup(true));
+
+        // Step 1: 주제 입력
+        startButton.addEventListener('click', () => {
+            const topic = topicInput.value.trim();
+            if (topic) {
+                topicErrorDisplay.classList.add('hidden'); // 성공 시 에러 메시지 숨김
+                setTopic(topic);
+            } else {
+                topicErrorDisplay.classList.remove('hidden'); // 미입력 시 에러 메시지 표시
+                topicInput.focus();
+                console.error('주제와 주장을 입력해야 시작할 수 있어요!'); 
+            }
+        });
+        
+        // 공통 버튼 핸들러
+        goBackButton.addEventListener('click', undoLastSentence); // '다시 쓰기' 버튼의 로직 (문장 되돌리기)
+        goToStartButton.addEventListener('click', () => goToTopicSetup(true));
+        rewriteButton.addEventListener('click', () => goToTopicSetup(false)); // '주장 쓰기' 버튼의 로직 (주제 유지 후 문서 초기화)
+        
+        // AI 기능 핸들러
+        helpButton.addEventListener('click', () => generateNextSentence(false));
+        hintButton.addEventListener('click', generateHint);
+
+        // 초기 시작 시 학년 선택 화면 표시
+        window.onload = () => {
+             goToTopicSetup(true); // 항상 학년 선택 화면에서 시작
+        };
+
+    </script>
+</body>
+</html>
